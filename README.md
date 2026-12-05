@@ -265,7 +265,7 @@ Key settings (see `.env.example`):
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Gemini credentials and model |
 | `ADMIN_KEYS` | `name:key,name2:key2`, keys at least 16 characters (`openssl rand -base64 32`) |
 | `CORS_ORIGINS` | Browser origins allowed to call the API |
-| `TRUST_PROXY` | Proxy hops in front of the app: `false` locally, `1` behind a host like Render, so rate limits and the audit log see real client IPs |
+| `TRUST_PROXY` | Proxy hops in front of the app, so rate limits and the audit log see real client IPs: `false` locally, `3` on Render (Cloudflare + load balancers). Verify on a new host by checking that `/audit` records your own IP |
 
 ## Project structure
 
