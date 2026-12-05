@@ -1,5 +1,19 @@
 # Grounded RAG API
 
+**🌐 Live API: [rag-system-5792.onrender.com](https://rag-system-5792.onrender.com/health)** · [health check](https://rag-system-5792.onrender.com/health) · [document list](https://rag-system-5792.onrender.com/documents)
+
+> Hosted on Render's free plan: after 15 minutes without traffic it sleeps, so the first request can take 30–60 seconds while it wakes up.
+
+```bash
+# See which documents the live API can answer from
+curl https://rag-system-5792.onrender.com/documents
+
+# Ask a question about them (no key needed)
+curl -X POST https://rag-system-5792.onrender.com/chat \
+  -H "Content-Type: application/json" \
+  -d '{"question": "<your question about those documents>"}'
+```
+
 A backend service that answers questions about your own documents, using **only what those documents say**, citing the exact source for every claim, and saying *"I couldn't find that"* instead of making things up.
 
 Upload PDFs, Word files, Markdown or plain text. Then ask questions in natural language, including follow-ups like *"what about the annual plan?"*.
