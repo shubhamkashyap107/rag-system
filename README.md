@@ -230,6 +230,8 @@ sequenceDiagram
 
 ## API
 
+**Postman:** import [`postman/rag-system.postman_collection.json`](postman/rag-system.postman_collection.json) for every request below, preconfigured for the live API. Set the `adminKey` collection variable before uploading or deleting; session IDs, tokens and document IDs are saved automatically.
+
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | `POST` | `/documents` | admin key | Upload a file (`multipart/form-data`, field `file`). `201` ready · `409` duplicate · `415` bad type · `413` too large · `422` no text |

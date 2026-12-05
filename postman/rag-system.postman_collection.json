@@ -1,0 +1,355 @@
+{
+  "info": {
+    "_postman_id": "389ddeb4-5c85-42ce-8b7d-9aba30dd216c",
+    "name": "Grounded RAG API",
+    "description": "Requests for the Grounded RAG API.\n\nSetup: open the collection's Variables tab and set `adminKey` (the part after `admin:` in ADMIN_KEYS in your .env). `baseUrl` points at the live Render deployment; change it to http://localhost:3000 for local runs.\n\n`sessionId`, `sessionToken` and `docId` are filled in automatically by the scripts on 'Ask a question' and 'Upload document'.\n\nThe free Render plan sleeps when idle: the first request can take 30-60 seconds.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Documents",
+      "item": [
+        {
+          "name": "Upload document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}",
+                "type": "text",
+                "description": "Admin key: the part after 'admin:' in ADMIN_KEYS"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/documents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "documents"
+              ]
+            },
+            "description": "Upload one PDF, DOCX, Markdown or TXT file (max 20 MB). Select the file in Body > form-data > `file`. Do not set Content-Type manually.\n\n201 ready, 409 duplicate, 413 too large, 415 unsupported type, 422 no extractable text.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.id) pm.collectionVariables.set('docId', r.id);",
+                  "pm.test('document ready', () => pm.expect(r.status).to.eql('ready'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List documents",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/documents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "documents"
+              ]
+            },
+            "description": "All uploaded documents with their status."
+          }
+        },
+        {
+          "name": "Get document",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/documents/{{docId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "documents",
+                "{{docId}}"
+              ]
+            },
+            "description": "One document's metadata and status."
+          }
+        },
+        {
+          "name": "Delete document",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}",
+                "type": "text",
+                "description": "Admin key: the part after 'admin:' in ADMIN_KEYS"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/documents/{{docId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "documents",
+                "{{docId}}"
+              ]
+            },
+            "description": "Removes the document and its chunks. 204 on success."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Chat",
+      "item": [
+        {
+          "name": "Ask a question (new session)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "chat"
+              ]
+            },
+            "description": "Starts a new chat session. The response contains `sessionId` and a one-time `sessionToken`, both saved to collection variables by the script.\n\nOptional: add `\"docIds\": [\"<id>\"]` to search only specific documents.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"What is this document about?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.sessionId) pm.collectionVariables.set('sessionId', r.sessionId);",
+                  "if (r.sessionToken) pm.collectionVariables.set('sessionToken', r.sessionToken);",
+                  "pm.test('answered', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Follow-up question",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Session-Token",
+                "value": "{{sessionToken}}",
+                "type": "text",
+                "description": "Returned once when the session is created"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "chat"
+              ]
+            },
+            "description": "Continues the saved session. Follow-ups are rewritten into standalone questions before searching.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Can you give more detail on that?\",\n  \"sessionId\": \"{{sessionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.sessionId) pm.collectionVariables.set('sessionId', r.sessionId);",
+                  "if (r.sessionToken) pm.collectionVariables.set('sessionToken', r.sessionToken);",
+                  "pm.test('answered', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Session history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Session-Token",
+                "value": "{{sessionToken}}",
+                "type": "text",
+                "description": "Returned once when the session is created"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sessionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions",
+                "{{sessionId}}"
+              ]
+            },
+            "description": "All messages in the session. Requires the session token."
+          }
+        },
+        {
+          "name": "Delete session",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Session-Token",
+                "value": "{{sessionToken}}",
+                "type": "text",
+                "description": "Returned once when the session is created"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sessionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions",
+                "{{sessionId}}"
+              ]
+            },
+            "description": "Deletes the session and its messages. 204 on success."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Audit log",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}",
+                "type": "text",
+                "description": "Admin key: the part after 'admin:' in ADMIN_KEYS"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/audit?limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "audit"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Recent uploads, deletes and failed admin logins."
+          }
+        },
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "MongoDB and vector DB status. 503 if either is down."
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://rag-system-5792.onrender.com",
+      "type": "string"
+    },
+    {
+      "key": "adminKey",
+      "value": "",
+      "type": "secret",
+      "description": "Set this before uploading or deleting"
+    },
+    {
+      "key": "sessionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sessionToken",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "docId",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}
