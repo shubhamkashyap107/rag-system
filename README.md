@@ -49,15 +49,39 @@ Ask something the documents don't cover, and it refuses rather than guessing:
 ## Architecture
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'lineColor':'#94A3B8','edgeLabelBackground':'#FFFFFF'}}}%%
 flowchart LR
-    C[Client] -->|HTTP| API[Express API<br/>helmet · cors · rate limit · zod]
-    API -->|X-Admin-Key| ING[Ingestion pipeline]
-    API -->|X-Session-Token| CHAT[Chat pipeline]
-    ING -->|text in, vectors made server-side| Q[(Qdrant Cloud<br/>dense + BM25)]
-    CHAT -->|hybrid search + RRF| Q
-    CHAT -->|condense + answer| G[Gemini]
-    ING --> M[(MongoDB Atlas)]
-    CHAT --> M
+    C(["👤 Client"])
+
+    subgraph APP["⚙️ Express API · src/app.ts"]
+        direction TB
+        MW["🛡️ Security middleware<br/>helmet · CORS · rate limit · validation<br/><i>src/middleware/</i>"]
+        ING["📥 Ingestion pipeline<br/><i>src/ingestion/ingest.ts</i>"]
+        CHAT["💬 Chat pipeline<br/><i>src/chat/chatService.ts</i>"]
+        MW -- "admin key" --> ING
+        MW -- "session token" --> CHAT
+    end
+
+    VDB[("🧭 Vector DB<br/>dense + BM25 vectors<br/><i>src/retrieval/vectorStore.ts</i>")]
+    LLM["🤖 LLM<br/>rewrite + answer<br/><i>src/llm/</i>"]
+    DB[("🗄️ MongoDB<br/>documents · sessions · audit<br/><i>src/db/</i>")]
+
+    C -- "HTTP" --> MW
+    ING -- "store chunks" --> VDB
+    ING -- "metadata" --> DB
+    CHAT -- "hybrid search + RRF" --> VDB
+    CHAT -- "prompt" --> LLM
+    CHAT -- "history" --> DB
+
+    classDef client fill:#F1F5F9,stroke:#94A3B8,color:#1E293B
+    classDef app fill:#EEF4FF,stroke:#8DA9E8,color:#1E293B
+    classDef store fill:#ECFDF5,stroke:#7CCFA8,color:#1E293B
+    classDef llm fill:#FDF4FF,stroke:#D3A1E6,color:#1E293B
+    class C client
+    class MW,ING,CHAT app
+    class VDB,DB store
+    class LLM llm
+    style APP fill:#F8FAFF,stroke:#C7D7F5,color:#334155
 ```
 
 The app itself is **stateless**. Everything lives in Qdrant (chunks and vectors) and MongoDB (everything else), so restarting the server never re-processes documents.
@@ -65,16 +89,40 @@ The app itself is **stateless**. Everything lives in Qdrant (chunks and vectors)
 ### 1. Ingestion: how a document becomes searchable
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'lineColor':'#94A3B8','edgeLabelBackground':'#FFFFFF'}}}%%
 flowchart TD
-    U[POST /documents + admin key] --> H{SHA-256 already seen?}
-    H -->|yes| D[409 Conflict]
-    H -->|no| P[Parse]
-    P --> PDF[PDF: one segment per page]
-    P --> MD[Markdown: split at headings,<br/>keep path like 'Guide > Install']
-    P --> DOCX[DOCX / TXT: whole text]
-    PDF & MD & DOCX --> CH[Chunk: ~1000 chars, 150 overlap,<br/>never across pages or sections]
-    CH --> UP[Upsert to Qdrant in batches of 64:<br/>dense + BM25 vectors from the same text]
-    UP --> R[Mark document ready in MongoDB]
+    U(["📤 POST /documents<br/><i>src/routes/documents.ts</i>"])
+    A["🔑 Rate limit → admin key → upload limits<br/><i>src/middleware/adminAuth.ts · upload.ts</i>"]
+    H{"Same SHA-256<br/>already stored?<br/><i>src/ingestion/ingest.ts</i>"}
+    D(["409 Conflict"])
+    P["📄 Parse by file type<br/><i>src/ingestion/parsers/</i>"]
+    PDF["PDF → one segment per page<br/><i>parsers/pdf.ts</i>"]
+    MD["Markdown → split at headings<br/>keeps path like 'Guide › Install'<br/><i>parsers/text.ts</i>"]
+    DOCX["DOCX / TXT → full text<br/><i>parsers/docx.ts · text.ts</i>"]
+    CH["✂️ Chunk: ~1000 chars, 150 overlap<br/>never across pages or sections<br/><i>src/ingestion/chunker.ts</i>"]
+    UP["🧭 Upsert to Vector DB, batches of 64<br/>dense + BM25 vectors from the same text<br/><i>src/retrieval/vectorStore.ts</i>"]
+    R(["✅ Mark ready + audit entry<br/><i>src/db/documentRepository.ts · src/audit/audit.ts</i>"])
+    F(["⚠️ Delete partial chunks, mark failed"])
+
+    U --> A --> H
+    H -- "yes" --> D
+    H -- "no" --> P
+    P --> PDF & MD & DOCX
+    PDF & MD & DOCX --> CH --> UP --> R
+    UP -. "on error" .-> F
+
+    classDef entry fill:#EEF4FF,stroke:#8DA9E8,color:#1E293B
+    classDef step fill:#F8FAFF,stroke:#B8CBEF,color:#1E293B
+    classDef decision fill:#FFF8E6,stroke:#F2C86B,color:#5B4A1E
+    classDef parser fill:#F5F3FF,stroke:#BDB0F0,color:#1E293B
+    classDef store fill:#ECFDF5,stroke:#7CCFA8,color:#1E293B
+    classDef bad fill:#FFF1F2,stroke:#F4A3AE,color:#7F1D2D
+    class U,A entry
+    class P,CH step
+    class H decision
+    class PDF,MD,DOCX parser
+    class UP,R store
+    class D,F bad
 ```
 
 - **Chunking** splits at the coarsest boundary that fits: paragraphs, then lines, sentences, words, and finally a hard cut for very long tokens. Consecutive chunks overlap by about 150 characters, so a fact that straddles a boundary still appears whole in one chunk.
@@ -86,19 +134,48 @@ flowchart TD
 ### 2. Query: how a question becomes a cited answer
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'actorBkg':'#EEF4FF','actorBorder':'#8DA9E8','actorTextColor':'#1E293B','actorLineColor':'#CBD5E1','signalColor':'#64748B','signalTextColor':'#1E293B','noteBkgColor':'#FFF8E6','noteBorderColor':'#F2C86B','noteTextColor':'#5B4A1E','sequenceNumberColor':'#FFFFFF'}}}%%
 sequenceDiagram
-    participant C as Client
-    participant S as Chat service
-    participant G as Gemini
-    participant Q as Qdrant
-    participant M as MongoDB
-    C->>S: question (+ sessionId, token)
-    S->>M: verify token hash, load last 6 messages
-    S->>G: rewrite follow-up into standalone question
-    S->>Q: hybrid search (dense top 20 + BM25 top 20, fused with RRF, top 6)
-    S->>G: answer from numbered sources only → JSON {found, answer, citations}
-    S->>S: validate citations, decide refusal in code
-    S->>M: save both messages
+    autonumber
+    participant C as 👤 Client
+    participant R as Route<br/>routes/chat.ts
+    participant S as Chat service<br/>chat/chatService.ts
+    participant DB as MongoDB<br/>db/chatRepository.ts
+    participant L as LLM<br/>llm/answer.ts
+    participant V as Vector DB<br/>retrieval/vectorStore.ts
+
+    C->>R: question (+ sessionId, X-Session-Token)
+    R->>S: validated input (zod)
+
+    rect rgb(238, 244, 255)
+    Note over S,DB: Session check · chat/sessionTokens.ts
+    S->>DB: load token hash + last 6 messages
+    end
+
+    rect rgb(253, 244, 255)
+    Note over S,L: Rewrite follow-up · condenseQuestion()
+    S->>L: history + question
+    L-->>S: standalone search query
+    end
+
+    rect rgb(236, 253, 245)
+    Note over S,V: Hybrid retrieval · hybridSearch()
+    S->>V: dense top 20 + BM25 top 20, fused with RRF
+    V-->>S: top 6 chunks
+    end
+
+    rect rgb(253, 244, 255)
+    Note over S,L: Grounded answer · generateAnswer() + llm/prompts.ts
+    S->>L: numbered sources + history + question
+    L-->>S: JSON {found, answer, citations}
+    S->>S: validate citations, refuse in code if ungrounded
+    end
+
+    rect rgb(238, 244, 255)
+    Note over S,DB: Persist the turn
+    S->>DB: save question + answer
+    end
+
     S-->>C: answer + citations (+ new session token)
 ```
 
