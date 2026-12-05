@@ -1,6 +1,6 @@
 # Grounded RAG API
 
-**🌐 Live API: [rag-system-5792.onrender.com](https://rag-system-5792.onrender.com/health)** · [health check](https://rag-system-5792.onrender.com/health) · [document list](https://rag-system-5792.onrender.com/documents)
+**Live API: [rag-system-5792.onrender.com](https://rag-system-5792.onrender.com/health)** · [health check](https://rag-system-5792.onrender.com/health) · [document list](https://rag-system-5792.onrender.com/documents)
 
 > Hosted on Render's free plan: after 15 minutes without traffic it sleeps, so the first request can take 30–60 seconds while it wakes up.
 
@@ -65,20 +65,20 @@ Ask something the documents don't cover, and it refuses rather than guessing:
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'lineColor':'#94A3B8','edgeLabelBackground':'#FFFFFF'}}}%%
 flowchart LR
-    C(["👤 Client"])
+    C(["Client"])
 
-    subgraph APP["⚙️ Express API · src/app.ts"]
+    subgraph APP["Express API · src/app.ts"]
         direction TB
-        MW["🛡️ Security middleware<br/>helmet · CORS · rate limit · validation<br/><i>src/middleware/</i>"]
-        ING["📥 Ingestion pipeline<br/><i>src/ingestion/ingest.ts</i>"]
-        CHAT["💬 Chat pipeline<br/><i>src/chat/chatService.ts</i>"]
+        MW["Security middleware<br/>helmet · CORS · rate limit · validation<br/><i>src/middleware/</i>"]
+        ING["Ingestion pipeline<br/><i>src/ingestion/ingest.ts</i>"]
+        CHAT["Chat pipeline<br/><i>src/chat/chatService.ts</i>"]
         MW -- "admin key" --> ING
         MW -- "session token" --> CHAT
     end
 
-    VDB[("🧭 Vector DB<br/>dense + BM25 vectors<br/><i>src/retrieval/vectorStore.ts</i>")]
-    LLM["🤖 LLM<br/>rewrite + answer<br/><i>src/llm/</i>"]
-    DB[("🗄️ MongoDB<br/>documents · sessions · audit<br/><i>src/db/</i>")]
+    VDB[("Vector DB<br/>dense + BM25 vectors<br/><i>src/retrieval/vectorStore.ts</i>")]
+    LLM["LLM<br/>rewrite + answer<br/><i>src/llm/</i>"]
+    DB[("MongoDB<br/>documents · sessions · audit<br/><i>src/db/</i>")]
 
     C -- "HTTP" --> MW
     ING -- "store chunks" --> VDB
@@ -105,18 +105,18 @@ The app itself is **stateless**. Everything lives in Qdrant (chunks and vectors)
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'lineColor':'#94A3B8','edgeLabelBackground':'#FFFFFF'}}}%%
 flowchart TD
-    U(["📤 POST /documents<br/><i>src/routes/documents.ts</i>"])
-    A["🔑 Rate limit → admin key → upload limits<br/><i>src/middleware/adminAuth.ts · upload.ts</i>"]
+    U(["POST /documents<br/><i>src/routes/documents.ts</i>"])
+    A["Rate limit → admin key → upload limits<br/><i>src/middleware/adminAuth.ts · upload.ts</i>"]
     H{"Same SHA-256<br/>already stored?<br/><i>src/ingestion/ingest.ts</i>"}
     D(["409 Conflict"])
-    P["📄 Parse by file type<br/><i>src/ingestion/parsers/</i>"]
+    P["Parse by file type<br/><i>src/ingestion/parsers/</i>"]
     PDF["PDF → one segment per page<br/><i>parsers/pdf.ts</i>"]
     MD["Markdown → split at headings<br/>keeps path like 'Guide › Install'<br/><i>parsers/text.ts</i>"]
     DOCX["DOCX / TXT → full text<br/><i>parsers/docx.ts · text.ts</i>"]
-    CH["✂️ Chunk: ~1000 chars, 150 overlap<br/>never across pages or sections<br/><i>src/ingestion/chunker.ts</i>"]
-    UP["🧭 Upsert to Vector DB, batches of 64<br/>dense + BM25 vectors from the same text<br/><i>src/retrieval/vectorStore.ts</i>"]
-    R(["✅ Mark ready + audit entry<br/><i>src/db/documentRepository.ts · src/audit/audit.ts</i>"])
-    F(["⚠️ Delete partial chunks, mark failed"])
+    CH["Chunk: ~1000 chars, 150 overlap<br/>never across pages or sections<br/><i>src/ingestion/chunker.ts</i>"]
+    UP["Upsert to Vector DB, batches of 64<br/>dense + BM25 vectors from the same text<br/><i>src/retrieval/vectorStore.ts</i>"]
+    R(["Mark ready + audit entry<br/><i>src/db/documentRepository.ts · src/audit/audit.ts</i>"])
+    F(["Delete partial chunks, mark failed"])
 
     U --> A --> H
     H -- "yes" --> D
@@ -151,7 +151,7 @@ flowchart TD
 %%{init: {'theme':'base','themeVariables':{'actorBkg':'#EEF4FF','actorBorder':'#8DA9E8','actorTextColor':'#1E293B','actorLineColor':'#CBD5E1','signalColor':'#64748B','signalTextColor':'#1E293B','noteBkgColor':'#FFF8E6','noteBorderColor':'#F2C86B','noteTextColor':'#5B4A1E','sequenceNumberColor':'#FFFFFF'}}}%%
 sequenceDiagram
     autonumber
-    participant C as 👤 Client
+    participant C as Client
     participant R as Route<br/>routes/chat.ts
     participant S as Chat service<br/>chat/chatService.ts
     participant DB as MongoDB<br/>db/chatRepository.ts
