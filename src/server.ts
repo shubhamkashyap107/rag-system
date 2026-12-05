@@ -40,6 +40,7 @@ async function main() {
     corsOrigins: config.CORS_ORIGINS,
     chatPerMinute: config.RATE_LIMIT_CHAT_PER_MIN,
     writePerMinute: config.RATE_LIMIT_WRITE_PER_MIN,
+    trustProxy: config.TRUST_PROXY,
     ingestion: new IngestionService({ documents, vectors, log }),
     documents,
     chat: new ChatService({

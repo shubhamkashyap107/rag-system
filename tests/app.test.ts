@@ -195,6 +195,22 @@ describe("rate limiting", () => {
     expect(third.body.error.code).toBe("rate_limited");
   });
 
+  it("behind a trusted proxy, limits each client IP separately", async () => {
+    app = makeApp({ chatPerMinute: 1, trustProxy: 1 });
+    llm.jsonResponses.push(...Array.from({ length: 3 }, () => ({ found: false, answer: "", citations: [] })));
+    const ask = (ip: string) => request(app).post("/chat").set("X-Forwarded-For", ip).send({ question: "q" });
+    expect((await ask("203.0.113.1")).status).toBe(201);
+    expect((await ask("203.0.113.2")).status).toBe(201); // different client, own budget
+    expect((await ask("203.0.113.1")).status).toBe(429);
+  });
+
+  it("without trust proxy, ignores X-Forwarded-For (no spoofing around the limit)", async () => {
+    app = makeApp({ chatPerMinute: 1 });
+    llm.jsonResponses.push({ found: false, answer: "", citations: [] });
+    expect((await request(app).post("/chat").set("X-Forwarded-For", "1.1.1.1").send({ question: "q" })).status).toBe(201);
+    expect((await request(app).post("/chat").set("X-Forwarded-For", "2.2.2.2").send({ question: "q" })).status).toBe(429);
+  });
+
   it("limits admin key guessing too", async () => {
     app = makeApp({ writePerMinute: 1 });
     expect((await upload("a.md", "x", "bad-key-bad-key-bad")).status).toBe(401);

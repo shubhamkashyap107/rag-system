@@ -29,7 +29,7 @@ Ask something the documents don't cover, and it refuses rather than guessing:
 - **Conversational memory.** Follow-up questions are rewritten into standalone queries before searching.
 - **Security built in.** Admin API keys for document changes, private chat sessions, an audit log, rate limiting, secure headers, and defenses against instructions hidden inside uploaded documents.
 - **Hand-rolled pipeline.** No LangChain or LlamaIndex. Every step (parsing, chunking, retrieval, prompting) is explicit, readable and unit-tested.
-- **86 unit tests** that run in under a second with no network access.
+- **90 unit tests** that run in under a second with no network access.
 
 ## Tech stack
 
@@ -206,7 +206,7 @@ sequenceDiagram
 
 ## Engineering decisions worth noting
 
-- **Storage behind small interfaces.** MongoDB access goes through repository interfaces, and Gemini through an `Llm` interface. Production code uses the real ones; tests use in-memory fakes. That is why 86 tests run with no network.
+- **Storage behind small interfaces.** MongoDB access goes through repository interfaces, and Gemini through an `Llm` interface. Production code uses the real ones; tests use in-memory fakes. That is why 90 tests run with no network.
 - **Sessions are created only after a successful answer.** Creating them first would leave orphaned sessions, whose token the client never received, every time Gemini or Qdrant failed.
 - **Bounded LLM time limits.** The Gemini SDK's defaults (5 retries, back-off up to 60 seconds, no timeout) made requests hang for minutes when Gemini was overloaded during end-to-end testing. Now rewriting a question gets 1 attempt with a 10-second limit (falling back to the original question), and answering gets 2 attempts at 20 seconds each. The worst case is about 50 seconds before a clean `502`.
 - **Startup is safe to repeat.** On boot the server validates its config, builds database indexes, marks uploads interrupted by a crash as `failed`, and creates the Qdrant collection only if it is missing. If the collection exists with a different vector size, the server refuses to start instead of silently corrupting the index.
@@ -265,6 +265,7 @@ Key settings (see `.env.example`):
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Gemini credentials and model |
 | `ADMIN_KEYS` | `name:key,name2:key2`, keys at least 16 characters (`openssl rand -base64 32`) |
 | `CORS_ORIGINS` | Browser origins allowed to call the API |
+| `TRUST_PROXY` | Proxy hops in front of the app: `false` locally, `1` behind a host like Render, so rate limits and the audit log see real client IPs |
 
 ## Project structure
 

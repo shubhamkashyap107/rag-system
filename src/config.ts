@@ -19,6 +19,18 @@ export function parseAdminKeys(raw: string): { name: string; key: string }[] {
     });
 }
 
+/**
+ * Parses TRUST_PROXY into Express's "trust proxy" value. A hop count (e.g. "1") is preferred:
+ * `true` trusts any X-Forwarded-For value, which lets clients spoof their IP and dodge rate limits.
+ */
+export function parseTrustProxy(raw: string): boolean | number {
+  const v = raw.trim().toLowerCase();
+  if (v === "" || v === "false" || v === "0") return false;
+  if (v === "true") return true;
+  if (/^\d+$/.test(v)) return Number(v);
+  throw new Error(`TRUST_PROXY must be false, true or a hop count like 1, got "${raw}"`);
+}
+
 const csv = z
   .string()
   .default("")
@@ -40,6 +52,8 @@ const EnvSchema = z.object({
   CORS_ORIGINS: csv,
   RATE_LIMIT_CHAT_PER_MIN: z.coerce.number().int().positive().default(20),
   RATE_LIMIT_WRITE_PER_MIN: z.coerce.number().int().positive().default(10),
+  /** Proxy hops in front of the app (0/false locally). Needed for correct client IPs behind a host's proxy. */
+  TRUST_PROXY: z.string().default("false").transform(parseTrustProxy),
 });
 
 export type Config = z.infer<typeof EnvSchema>;

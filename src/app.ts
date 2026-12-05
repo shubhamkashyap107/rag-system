@@ -17,6 +17,8 @@ export interface AppDeps {
   corsOrigins: string[];
   chatPerMinute: number;
   writePerMinute: number;
+  /** Express "trust proxy" setting; false when the app is reached directly. */
+  trustProxy?: boolean | number;
   ingestion: IngestionService;
   documents: DocumentRepository;
   chat: ChatService;
@@ -29,6 +31,8 @@ export interface AppDeps {
 export function createApp(deps: AppDeps) {
   const app = express();
   app.disable("x-powered-by");
+  // Behind a hosting proxy, req.ip (used for rate limits and audit) must come from X-Forwarded-For.
+  app.set("trust proxy", deps.trustProxy ?? false);
 
   app.use(helmet());
   // Only listed browser origins may call the API; non-browser clients (curl) are unaffected.

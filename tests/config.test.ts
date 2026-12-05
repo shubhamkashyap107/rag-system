@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadConfig, parseAdminKeys } from "../src/config.js";
+import { loadConfig, parseAdminKeys, parseTrustProxy } from "../src/config.js";
 
 const base = {
   MONGODB_URI: "mongodb+srv://u:p@cluster.mongodb.net/rag",
@@ -44,5 +44,18 @@ describe("loadConfig", () => {
       "http://a.com",
       "http://b.com",
     ]);
+  });
+});
+
+describe("parseTrustProxy", () => {
+  it("defaults to false and accepts hop counts", () => {
+    expect(loadConfig(base).TRUST_PROXY).toBe(false);
+    expect(parseTrustProxy("1")).toBe(1);
+    expect(parseTrustProxy("0")).toBe(false);
+    expect(parseTrustProxy("TRUE")).toBe(true);
+  });
+
+  it("rejects anything else", () => {
+    expect(() => parseTrustProxy("yes")).toThrow(/TRUST_PROXY/);
   });
 });
